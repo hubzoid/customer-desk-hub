@@ -37,6 +37,8 @@ Write one rule per list item, in plain words, with a unique number. Keep each to
 
 From chat: "Never give customers exact stock numbers. Say in stock, limited or out of stock, with limited meaning fewer than 20 units." The assistant proposes the exact edit as a hub change. An agent manager reviews the diff and applies it. A case drafted under the old policy is now stale: its checks show `freshness: fail`, and a pending send is refused. Rerun the case to get a reply under the new rule.
 
+Proposing from chat needs Hubzoid's in-app editing switch, which is off by default. On a laptop, add `HUBZOID_IN_APP_EDITING=true` to the hub's `.env` and restart the hub. On a server, make the edit in Git and redeploy. While the switch is off, the assistant shows the exact edit for you to make, and `hubzoid hub doctor` warns with `desk-policy-from-chat`.
+
 ## Bringing your own documents
 
 Keep your originals unchanged in `knowledge/sources/`, then write the policy from them. Do not add rules your documents do not state. `./desk policy validate` lists what your files left to defaults so you can decide each one.

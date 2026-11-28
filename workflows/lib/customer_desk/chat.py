@@ -115,8 +115,13 @@ def queue(hub_dir: Path, tab: str, cursor: str | None, customer: str | None) -> 
                               {"key": "state_text", "label": "State", "type": "string"},
                               {"key": "queue", "label": "Queue", "type": "string"},
                               {"key": "assignee", "label": "Claimed by", "type": "string"},
-                              {"key": "first_line", "label": "Reply starts", "type": "string"}],
-                  "rows": [{k: v for k, v in r.items() if k not in ("review_hold", "state")} for r in q["rows"]],
+                              {"key": "first_line", "label": "Reply starts", "type": "string"},
+                              # Table cells cannot be links, so the address travels as text for the assistant
+                              # to link each case number (and for a reader to copy).
+                              {"key": "page", "label": "Case page", "type": "string"}],
+                  "rows": [{**{k: v for k, v in r.items() if k not in ("review_hold", "state", "customer_name")},
+                            "customer": f"{r['customer_name']} ({r['customer']})" if r["customer_name"] else r["customer"]}
+                           for r in q["rows"]],
                   "page": {"next_cursor": str(q["next_offset"]) if q["next_offset"] else None,
                                               "total_rows": q["total"]},
                   "sources": [{"label": f"{q['namespace']} cases in the desk store"}]})
@@ -297,6 +302,42 @@ def health(hub_dir: Path) -> str:
 
 def progress(item: dict, summary: str) -> str:
     return _json({"kind": "progress", "work_item_id": item["work_item_id"], "summary": summary, **item})
+
+
+DRAFT_WAIT_SECONDS = 20.0
+_DRAFT_PENDING = ("requesting", "saving")
+
+
+def settle_draft(hub_dir: Path, out: dict, timeout: float = DRAFT_WAIT_SECONDS) -> tuple[str | None, str]:
+    """Wait a short while for a requested draft to settle, so the chat can say
+    what happened instead of "saving". Returns the send status (None while it
+    is still saving) and a sentence for the person."""
+    import time
+
+    from .sync import sync_sends
+
+    conn = store.connect(hub_dir)
+    case = store.get_case(conn, out["case"])
+    deadline = time.monotonic() + max(0.0, timeout)
+    while True:
+        sync_sends(hub_dir, case["id"])
+        send = next((s for s in store.case_sends(store.connect(hub_dir), case["id"])
+                     if s["mode"] == "draft" and s["reply_revision"] == out["reply"]), None)
+        status = send["status"] if send else None
+        if status and status not in _DRAFT_PENDING:
+            break
+        if time.monotonic() >= deadline:
+            return None, ("Saving the draft. Nothing is sent. It is not confirmed yet: ask me to show the case in a "
+                          "minute to see whether it was saved.")
+        time.sleep(0.5)
+    receipt = send.get("receipt") if isinstance(send.get("receipt"), dict) else {}
+    if status == "draft_saved":
+        return status, (receipt.get("note") or "Saved as an unsent draft and read back. Nothing was sent.") + \
+            " Finish and send it there."
+    state = store.get_case(store.connect(hub_dir), case["id"])
+    from .views import STATE_TEXT
+
+    return status, f"The draft was not saved ({status}). {STATE_TEXT.get(state['state'], '')}".strip()
 
 
 def pending_approval(hub_dir: Path, case_ref: str) -> str:

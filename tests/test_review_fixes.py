@@ -216,6 +216,17 @@ def test_an_unchanged_statement_is_current_and_a_payment_makes_it_stale(bound):
     assert {s["fact_id"] for s in stale} >= {f["fact_id"] for f in facts if f["kind"] == "statement_total"}
 
 
+def test_a_statement_reads_the_same_on_every_channel_and_in_chat(bound):
+    """No Markdown table: a plain-text email and WhatsApp show it as written,
+    and the chat's report card shows the stored reply unchanged."""
+    case, _ = _triaged(bound, "CD-011")
+    reply = store.get_reply(store.connect(bound), case["id"], case["current_reply"])
+    text = reply["rendered"]
+    assert "|" not in text
+    assert "- ACC-SINV-2000-00001, dated January 7, 2000, due February 6, 2000: $299.40, outstanding $299.40" in text
+    assert chat._plain(text) == text.strip()
+
+
 # -- 20. one typed digit is a typed value --------------------------------------------------------------
 
 def test_single_digits_are_typed_values():
@@ -334,6 +345,82 @@ def test_queue_target_on_the_dataset_clock(bound):
         conn.execute("UPDATE cases SET created=? WHERE id=?", (time.time() - 9 * 3600, case["id"]))
     row = next(r for r in views.queue(bound)["rows"] if r["case"] == case["number"])
     assert row["over_target"] is True                   # nine hours at the desk, the target is eight
+
+
+def test_chat_queue_names_the_customer_and_carries_the_case_page(bound, monkeypatch):
+    """The queue card names the customer, and each row carries its case page,
+    so the assistant can link the case number."""
+    case, _ = _triaged(bound, "CD-001")
+    with store.tx(bound) as conn:
+        conn.execute("UPDATE cases SET page_url=? WHERE id=?", ("https://desk.example/case-cd-1", case["id"]))
+    monkeypatch.setattr(chat, "actor", lambda h: actions.Actor(OP, lambda r: True))
+    out = json.loads(chat.queue(bound, "open", None, None))
+    assert "page" in [c["key"] for c in out["columns"]]
+    row = next(r for r in out["rows"] if r["case"] == case["number"])
+    assert row["customer"] == "Synthetic Harbor Foods (SYN-CUST-001)"
+    assert row["page"] == "https://desk.example/case-cd-1"
+
+
+def test_saving_a_draft_reports_the_outcome_not_saving(bound):
+    """The chat says whether the draft was saved, and only says "not confirmed
+    yet" when it is still saving after the wait."""
+    case, _ = _triaged(bound, "CD-011")
+    out = {"case": case["number"], "reply": case["current_reply"], "state": "saving_draft"}
+    with store.tx(bound) as conn:
+        store.upsert_send(conn, case["id"], case["current_reply"], "draft", synthetic=1, status="saving",
+                          work_item_id=None)
+    status, said = chat.settle_draft(bound, out, timeout=0)
+    assert status is None and "not confirmed yet" in said
+    with store.tx(bound) as conn:
+        store.upsert_send(conn, case["id"], case["current_reply"], "draft", status="draft_saved",
+                          receipt={"note": "Saved as a draft in the sample mailbox. Nothing was sent."})
+    status, said = chat.settle_draft(bound, out, timeout=0)
+    assert status == "draft_saved" and said.startswith("Saved as a draft in the sample mailbox.")
+
+
+def test_a_message_in_another_language_is_flagged_for_the_person():
+    reply = {"default_language": "en", "languages": ["en"]}
+    note = pipeline.foreign_language_note("es", reply)
+    assert note == ("The customer wrote in Spanish. The policy replies only in English, so this reply is in "
+                    "English. Check that they can read it.")
+    assert pipeline.foreign_language_note("EN", reply) is None
+    assert pipeline.foreign_language_note(None, reply) is None
+
+
+def test_a_finished_triage_says_one_sentence_for_the_chat(bound):
+    """Hubzoid shows a run's `answer` in the chat that asked; without one it
+    lists every field of the result (case id, digest...)."""
+    opened, result, _ = triage_envelope(bound, _env(bound, "CD-001"))
+    said = flows.triage_answer(bound, result)
+    assert said == f"{opened['number']}: Ready for a person, in the operators queue. Reply 1 passed every check."
+    assert flows.triage_answer(bound, {**result, "checks_passed": False}).endswith(
+        "Reply 1 needs a person's edit before it can leave.")
+    assert flows.triage_answer(bound, {"state": "duplicate", "case": "CD-000001"}) == (
+        "CD-000001: this message is already on the desk.")
+    assert flows.triage_answer(bound, {"state": "ignored", "message": "Channel x is not in DESK_EXTERNAL_CHANNELS."}) \
+        == "Channel x is not in DESK_EXTERNAL_CHANNELS."
+
+
+@pytest.mark.parametrize("event,status,ref", [("CD-006", "Cancelled", "AH-3290"), ("CD-005", "Draft", "CC-118")])
+def test_cancelled_and_unconfirmed_orders_are_backed_by_erpnext_facts(bound, event, status, ref):
+    """The status that decided the outcome, and the order reference, are read
+    from the ERPNext order, not taken from what the customer typed."""
+    case, _ = _triaged(bound, event)
+    facts = store.get_facts(store.connect(bound), case["id"], case["current_resolution"])
+    by_kind = {f["kind"]: f for f in facts}
+    assert by_kind["order_status"]["value"] == status
+    assert by_kind["order_status"]["source"]["doctype"] == "Sales Order"
+    assert by_kind["customer_ref"]["value"] == ref
+    assert by_kind["customer_ref"]["source"]["doctype"] == "Sales Order"
+    assert not [f for f in facts if f["source"].get("doctype") == "message"]
+
+
+def test_doctor_says_how_to_turn_on_policy_changes_from_chat(hub, monkeypatch):
+    monkeypatch.delenv("HUBZOID_IN_APP_EDITING", raising=False)
+    out = _doctor(hub).policy_from_chat({"hub_dir": str(hub), "settings": {}})
+    assert out["status"] == "warn" and "HUBZOID_IN_APP_EDITING=true" in out["recovery"]
+    (hub / ".env").write_text("HUBZOID_IN_APP_EDITING=true\n")
+    assert _doctor(hub).policy_from_chat({"hub_dir": str(hub), "settings": {}})["status"] == "ok"
 
 
 # -- 27. the policy tool shows the settings the code enforces, so a correction is checked against them --

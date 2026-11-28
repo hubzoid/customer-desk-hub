@@ -340,6 +340,29 @@ def format_reply(loaded: Loaded, outcomes: list[dict]) -> str:
 
 # -- the pipeline -----------------------------------------------------------------------
 
+def _language_name(code: str) -> str:
+    try:
+        from babel import Locale
+
+        return Locale.parse(code).get_display_name("en") or code
+    except Exception:  # noqa: BLE001 - an unknown or odd code is shown as given
+        return code
+
+
+def foreign_language_note(code: str | None, reply_policy: dict) -> str | None:
+    """A note for the person when the customer wrote in a language the policy
+    does not reply in. The reply is then in the default language, and nobody
+    should find that out from the customer."""
+    code = (code or "").strip().lower()
+    allowed = [str(x).lower() for x in reply_policy.get("languages") or []]
+    if not code or code in allowed:
+        return None
+    default = str(reply_policy.get("default_language") or "en")
+    return (f"The customer wrote in {_language_name(code)}. The policy replies only in "
+            f"{', '.join(_language_name(x) for x in allowed) or _language_name(default)}, so this reply is in "
+            f"{_language_name(default)}. Check that they can read it.")
+
+
 def _merge_classification(first: dict, second: dict | None, threshold: float) -> dict:
     out = dict(first)
     flags = set(first.get("escalation_flags") or [])
@@ -476,6 +499,9 @@ def triage(hub_dir: Path, case_id: str, runner: Runner, *, trigger: str = "intak
                          if classification["agreement"] == "disputed" else "") + ". Check the categories.")
         if classification.get("injection_detected"):
             notes.append("The message contains instructions to the desk. They were ignored.")
+        language_note = foreign_language_note(classification.get("language"), loaded.policy.data["reply"])
+        if language_note:
+            notes.append(language_note)
         with store.tx(hub_dir) as tconn:
             store.save_resolution(tconn, case_id, rev, trigger=trigger, classifier=classification,
                                   second_opinion=second, requests=out, actions={"notes": notes, "queue": queue,

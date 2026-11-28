@@ -61,7 +61,8 @@ def desk_request_send(case: str, reply_revision: int, digest: str) -> str:
 def desk_save_draft(case: str, reply_revision: int, digest: str) -> str:
     """Save the exact reply as a real, unsent draft in the mailbox (draft mode only). A person finishes it there."""
     out = actions.save_draft(HUB, case, _a(), reply_revision=reply_revision, digest=digest, start=start_work(HUB))
-    return chat.progress(out, "Saving the draft. Nothing is sent.")
+    status, summary = chat.settle_draft(HUB, out)
+    return chat.progress({**out, "state": status or out["state"]}, summary)
 
 
 @function_tool

@@ -98,4 +98,4 @@ Backends: `sample` (the dataset plus a local state file, no network), `fake_rest
 
 ## What the SDK does not have yet (the later list)
 
-See the proof page. In short: hub-local API routes and Console screens (the desk uses chat, cards, Work items and Intake instead), a public API for a tool to start a work item, a sender directory hook for channel admission, groups that grant permissions, attachments on channel replies, a hub eval kind for workflows with pass^k, and a synthetic intake import.
+See the proof page. In short: hub-local API routes and Console screens (the desk uses chat, cards, Work items and Intake instead), a public API for a tool to start a work item, a sender directory hook for channel admission, groups that grant permissions, attachments on channel replies, a hub eval kind for workflows with pass^k, a synthetic intake import, and a way to show a hub's waiting work in the Inbox with readable work item titles.

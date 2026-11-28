@@ -94,7 +94,11 @@ def queue(hub_dir: Path, *, tab: str = "all", viewer: str | None = None, limit: 
         held = bool(reply and (reply.get("checks") or {}).get("review_hold"))
         state_text = ("Reviewer asked for changes" if held
                       else STATE_TEXT.get(c["state"], c["state"]).split(". ")[0].rstrip("."))
-        out.append({"case": c["number"], "customer": c["customer_id"] or "unbound", "channel": c["channel_id"] or c["surface"],
+        name = conn.execute("SELECT display FROM facts WHERE case_id=? AND resolution=? AND kind='customer_name' "
+                            "LIMIT 1", (c["id"], c["current_resolution"] or 0)).fetchone()
+        out.append({"case": c["number"], "customer": c["customer_id"] or "unbound",
+                    "customer_name": name["display"] if name and c["customer_id"] else "",
+                    "channel": c["channel_id"] or c["surface"], "page": c.get("page_url") or "",
                     "categories": ", ".join(_categories(conn, c)), "state": c["state"], "state_text": state_text,
                     "queue": c["queue"] or "",
                     "review_hold": held,

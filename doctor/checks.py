@@ -264,6 +264,40 @@ def roles(context):
     return _ok("Every desk role has at least one person: " + ", ".join(f"{k} {v}" for k, v in sorted(held.items())))
 
 
+EDITING_SWITCH = "HUBZOID_IN_APP_EDITING"
+
+
+def policy_from_chat(context):
+    """Whether a correction in chat can become a reviewed policy change.
+
+    Since Hubzoid 2.0.2 the agent's "propose a shared change" tools are hidden
+    while in-app editing is off, which is the default. The desk then shows the
+    exact edit instead, so this only warns."""
+    hub = Path(context["hub_dir"])
+    try:
+        from hubzoid import editing
+    except ImportError:  # an older Hubzoid: proposing from chat is always on
+        return _ok("Policy changes from chat are on.")
+    from hubzoid.settings import truthy
+
+    value = os.environ.get(EDITING_SWITCH)
+    if value is None and (hub / ".env").is_file():
+        from dotenv import dotenv_values
+
+        value = dotenv_values(hub / ".env").get(EDITING_SWITCH)
+    source = editing.source(hub)
+    if source == "image":
+        return _ok("Policy changes come from Git and a redeploy (the hub runs from an image).")
+    if truthy(value or ""):
+        return _ok("Policy changes from chat are on. A hub manager's change applies at once; anyone else's waits "
+                   "in Settings, Hub changes.")
+    where = ("Add HUBZOID_IN_APP_EDITING=true to this hub's .env and restart the hub." if source == "local" else
+             "On your laptop, add HUBZOID_IN_APP_EDITING=true to this hub's .env and restart. On a server, change "
+             "knowledge/desk-policy.md in Git and redeploy, or set in_app_editing: true in hubzoid.yaml.")
+    return _warn("Policy changes from chat are off. A correction in chat shows the exact edit to "
+                 "knowledge/desk-policy.md instead of proposing it.", where)
+
+
 def test_switches(context):
     s = context["settings"]
     on = [n for n in ("DESK_SCRIPTED_STATIONS", "DESK_SAMPLE_FAULT", "DESK_STOP_WRITES") if os.environ.get(n)]
