@@ -140,6 +140,7 @@ def test_freshdesk_delivery_states_never_settle_as_saved(hub, provider, state, m
     out = flows._settled(hub, case, reply, "draft", result, "operator@example.test")
     conn = store.connect(hub)
     assert out["state"] != "helpdesk_draft_saved"
+    assert out["reply"].startswith(f"{case['number']}: ") and "{" not in out["reply"]   # a sentence for the chat
     assert store.get_reply(conn, case["id"], reply["revision"])["state"] == "ready"
     assert conn.execute("SELECT status FROM sends WHERE case_id=?", (case["id"],)).fetchone()["status"] != "draft_saved"
 

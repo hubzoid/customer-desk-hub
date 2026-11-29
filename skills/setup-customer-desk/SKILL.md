@@ -23,7 +23,7 @@ You are helping a builder set up the Customer Desk from this hub folder, in Clau
 
 ## 2. First result on the sample
 
-1. `python -m hubzoid hub doctor .` Every check passes except `desk-roles`, which warns until people hold the desk roles. Say "Sample mode. ERPNext backend sample, read only. Replies go to the sample outbox only."
+1. `python -m hubzoid hub doctor .` Every check passes except `desk-roles`, which warns until people hold the desk roles, and `desk-policy-from-chat`, which warns until in-app editing is on. Say "Sample mode. ERPNext backend sample, read only. Replies go to the sample outbox only."
 2. Give the builder the desk roles. They run it themselves, with their own Hubzoid account (`admin@localhost` in local mode, with sign-in off):
 
    ```sh
@@ -34,7 +34,9 @@ You are helping a builder set up the Customer Desk from this hub folder, in Clau
    python -m hubzoid grant admin@localhost desk_bindings .
    ```
 
-   Or in the web app: Settings, Agents, Customer Desk, Access, Restricted tools.
+   Or in the web app: Settings, Agents, Customer Desk, Access, People.
+
+   So a correction in chat can become a reviewed policy change on this laptop, ask the builder before adding `HUBZOID_IN_APP_EDITING=true` to the hub's `.env`. It is a Hubzoid Beta switch. Don't set it on a server yourself: there a policy change usually goes through Git and a redeploy, and turning the switch on (`in_app_editing: true` in `hubzoid.yaml`) is the deployment owner's call.
 3. Start the hub: `HUBZOID_SCHEDULES=1 python -m hubzoid run . --port 8721`. If port 8000 is taken, add `--bridge-port 8722`.
 4. `./desk sample load --wait 900` loads the twenty synthetic requests. If a station cannot reach the model, cases wait at `triaging` with `model_auth_required`: sign in to the runtime and rerun.
 5. `./desk list`, then `./desk show CD-000007`. Present the queue as a table with case, customer, channel, request kinds, outcome and the first line of the reply. For one case show the facts with their ERPNext sources, the rules cited, the reply, the checks and the reviewer's verdict.
@@ -72,7 +74,7 @@ Approved sending through a Hubzoid channel sends text only. The sample outbox ac
 3. `./desk policy validate`, and tell them each gap it lists, in its own words.
 4. Rerun one case and show the difference.
 
-A correction from chat ("Never give exact stock numbers, say in stock, limited or out of stock") becomes a Hub change that a manager applies. Then rerun the case, restart the hub, and rerun again to show the rule came from the file. When the hub runs from read-only source, make the change in the builder's checkout, review it and redeploy.
+A correction from chat ("Never give exact stock numbers. Say in stock, limited (under 20) or out of stock") becomes a Hub change that a manager applies. It needs `HUBZOID_IN_APP_EDITING=true` in the hub's `.env` (section 2); without it the desk shows the exact edit to make by hand. Then rerun the case, restart the hub, and rerun again to show the rule came from the file. When the hub runs from read-only source, make the change in the builder's checkout, review it and redeploy.
 
 ## 6. Live connections
 

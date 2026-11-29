@@ -662,4 +662,5 @@ def preview_result(hub_dir: Path, case_id: str) -> dict:
     gaps = policy_lib.gaps(policy_lib.load(hub_dir, values["DESK_POLICY_FILE"]))
     return {"state": cv["state"], "requests": cv["requests"], "classification": cv["classification"],
             "facts": cv["facts"], "reply": cv["reply"], "policy_gaps": gaps,
-            "note": "Preview only. No case in the queue, no draft and no send."}
+            "note": "Preview only. No case in the queue, no draft and no send."
+                    + (f"\nDesk notes: {cv['note']}" if cv.get("note") else "")}

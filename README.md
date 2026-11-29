@@ -68,12 +68,13 @@ export DESK_PYTHON="$PWD/.venv/bin/python"
 
 Keep the folder name lowercase. The desk runs on Claude Code by default. For Codex, set `MODEL=codex-local` in the hub's `.env`.
 
-Give yourself, the local owner `admin@localhost`, the desk roles, then check and start:
+Give yourself, the local owner `admin@localhost`, the desk roles, and let the desk propose policy changes from chat on this laptop, then check and start:
 
 ```bash
 for role in desk_operator desk_exceptions desk_delivery desk_complaints desk_bindings; do
   python -m hubzoid grant admin@localhost $role .
 done
+echo "HUBZOID_IN_APP_EDITING=true" >> .env
 python -m hubzoid hub doctor .
 HUBZOID_SCHEDULES=1 python -m hubzoid run . --port 8721
 ```
@@ -128,7 +129,7 @@ customer-desk/
 
 `./desk policy validate` lists every problem in your policy with its line. Import who speaks for which customer with `./desk bindings import --file contacts.csv --dry-run`. To connect your ERPNext, run `scripts/setup_support.py` with `--erp`, set `connectors/erpnext.yaml` to `backend: frappe_rest` with a read-only API key, then apply it with `./desk erp-configure`.
 
-To save a rule from chat, tell the desk *"Never give customers exact stock numbers. Say in stock, limited or out of stock, with limited meaning fewer than 20 units."* It proposes the policy change as a reviewed Hub change. A hub manager applies it, and the next reply follows it, also after a restart. [Policy authoring](docs/policy-authoring.md)
+To save a rule from chat, tell the desk *"Never give customers exact stock numbers. Say in stock, limited or out of stock, with limited meaning fewer than 20 units."* It proposes the policy change as a reviewed Hub change. A hub manager applies it, and the next reply follows it, also after a restart. This needs Hubzoid's in-app editing switch, which is off by default: the quick start turns it on for your laptop with `HUBZOID_IN_APP_EDITING=true` in `.env`. On a server, change `knowledge/desk-policy.md` in Git and redeploy. While the switch is off, the desk shows you the exact edit instead, and `hubzoid hub doctor` says so. [Policy authoring](docs/policy-authoring.md)
 
 ## Safety
 
@@ -144,7 +145,7 @@ The desk runs on a server the same way any Hubzoid hub does: one image built fro
 
 - **`HUBZOID_SCHEDULES=1`**, so triage and case work run in the background.
 - **`HUBZOID_PUBLIC_URL`**, your hub's HTTPS address. The Freshdesk app signs in to Hubzoid through it, with Hubzoid's MCP sign-in on.
-- **The desk roles.** Grant each person only what they do: desk operator, editor, delivery team, complaints team, exception decisions and sender bindings, in **Settings, Agents, Customer Desk, Access, Restricted tools**.
+- **The desk roles.** Grant each person only what they do: desk operator, editor, delivery team, complaints team, exception decisions and sender bindings, in **Settings, Agents, Customer Desk, Access, People**.
 
 [Operator guide](docs/operator-guide.md) covers running the desk day to day. [Hubzoid deployment](https://github.com/hubzoid/hubzoid/blob/main/docs/deploy/README.md) lists the hosting options and which are verified.
 

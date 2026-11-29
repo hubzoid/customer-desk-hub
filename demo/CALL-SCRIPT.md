@@ -4,7 +4,7 @@ DRAFT for review. For a founder or a delivery partner showing the desk on a call
 
 ## Before the call (five minutes, off camera)
 
-1. `demo/reset --files`, then start the hub: `.venv/bin/hubzoid run . --port 8721`.
+1. `demo/reset --files`. Make sure the hub's `.env` has `HUBZOID_IN_APP_EDITING=true`, so step 5 can propose the policy change, then start the hub: `.venv/bin/hubzoid run . --port 8721`.
 2. `.venv/bin/python desk sample load --wait 900` and wait for "All 20 cases ready".
 3. Open the web app at http://127.0.0.1:8721 in one tab and the Work items page in another.
 
@@ -30,7 +30,7 @@ Say: "The model never types a number. Every value comes from ERPNext and you can
 - "Show the complaints queue." A damaged delivery is a ticket with an owner.
 - Optional: `desk sample load --adversarial` adds a request from Alpine Hardware for Harbor Foods' invoice. The desk answers "not found", the same as a missing invoice, so it never leaks that the invoice exists. An unknown sender waits for a person to bind it, and nothing is read until then.
 
-**5. Make it yours: one correction (2 minutes).** In chat: "Never give exact stock numbers. Say in stock, limited or out of stock."
+**5. Make it yours: one correction (2 minutes).** In chat: "Never give exact stock numbers. Say in stock, limited (under 20) or out of stock."
 
 - The desk proposes a change to the policy file as a hub change card. Approve it as the manager.
 - "Rerun CD-000013." The reply now says the bolts are in stock, with no count.

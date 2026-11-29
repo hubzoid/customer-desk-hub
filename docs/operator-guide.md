@@ -18,6 +18,8 @@ An agent manager grants roles in Settings, Agents, Customer Desk, Access, or wit
 
 Ask in chat "What is waiting on the desk?", or `./desk list --tab open`. Tabs: open, mine, operators, delivery, complaints, decisions, held, bindings, all. A case shows its number, customer, channel, request kinds, state, queue and who holds it.
 
+The queue lives in chat and the desk command line, not in Hubzoid's Inbox. The Inbox's "Needs you" lists only approvals that wait for you, such as a send you asked for, so it can read "You're all caught up" while cases wait on the desk. Start your day with the chat question above. The agent's Work tab lists the desk's background jobs (triage, case pages, drafts) by their internal keys; it is for checking that work ran, not for finding cases.
+
 ## A case
 
 "Show CD-000007" gives:

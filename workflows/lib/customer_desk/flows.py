@@ -104,6 +104,45 @@ def start_work(hub_dir: Path):
 # -- triage ---------------------------------------------------------------------------------
 
 def triage_item(inp: dict | None = None) -> dict:
+    """Triage one item, and give Hubzoid one sentence (`answer`) to show in the
+    chat that asked, instead of the raw result."""
+    result = _triage_item(inp)
+    if isinstance(result, dict) and not result.get("answer"):
+        result["answer"] = triage_answer(_hub_dir(), result)
+    return result
+
+
+def triage_answer(hub_dir: Path, result: dict) -> str:
+    """One plain sentence for a finished triage, for the person who asked."""
+    state = result.get("state")
+    if result.get("message"):
+        return str(result["message"])
+    if state == "duplicate":
+        return f"{result.get('case')}: this message is already on the desk."
+    if state == "split":
+        return f"The message became {len(result.get('cases') or [])} cases, one per sender."
+    if state == "page":
+        return "The case page is up to date."
+    if state == "outdated":
+        return "A newer message or rerun replaced this one. Its result is on the case."
+    if state == "no_new_message":
+        return f"No new customer message on ticket {result.get('ticket_id')}."
+    case = store.get_case(store.connect(hub_dir), result["case_id"]) if result.get("case_id") else None
+    number = case["number"] if case else "The case"
+    if state == "triaging" and result.get("error"):
+        return f"{number}: the desk could not reach the model ({result['error']}). Rerun once model access works."
+    text = views.STATE_TEXT.get(state, str(state)).split(". ")[0].rstrip(".")
+    out = f"{number}: {text}"
+    if result.get("queue"):
+        out += f", in the {result['queue']} queue"
+    out += "."
+    if result.get("reply"):
+        out += (f" Reply {result['reply']} passed every check." if result.get("checks_passed") else
+                f" Reply {result['reply']} needs a person's edit before it can leave.")
+    return out
+
+
+def _triage_item(inp: dict | None = None) -> dict:
     from hubzoid import hub
 
     hub_dir = _hub_dir()
@@ -687,6 +726,17 @@ def _editor_result_state(result):
 
 
 def _settled(hub_dir, case, reply, action, result, requester):
+    """Record the outcome, and give Hubzoid one plain sentence (`reply`) to show
+    in the chat that asked, instead of the raw receipt."""
+    from .views import STATE_TEXT
+
+    out = _record_settled(hub_dir, case, reply, action, result, requester)
+    receipt = out.get("receipt") if isinstance(out.get("receipt"), dict) else {}
+    out["reply"] = f"{case['number']}: " + (receipt.get("note") or STATE_TEXT.get(out["state"], out["state"]))
+    return out
+
+
+def _record_settled(hub_dir, case, reply, action, result, requester):
     with store.tx(hub_dir) as conn:
         c = store.get_case(conn, case["id"])
         if action == "draft":

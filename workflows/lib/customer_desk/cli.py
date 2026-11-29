@@ -409,7 +409,9 @@ def cmd_ledger(args, hub_dir):
 
 def cmd_stop(args, hub_dir):
     flag = store.db_path(hub_dir).parent / "STOP_WRITES"
-    if args.state == "on":
+    if args.state is None:      # no argument: say where the switch is
+        pass
+    elif args.state == "on":
         flag.write_text(f"stopped {time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}\n")
     elif flag.exists():
         flag.unlink()
@@ -517,9 +519,19 @@ def main(argv=None) -> int:
     sh = sub.add_parser("show", help="one case in full")
     sh.add_argument("case")
 
+    case_help = {"claim": "claim a case so you are the one working on it",
+                 "release": "let go of a case you claimed",
+                 "edit-reply": "replace the reply with your own text from --file",
+                 "rerun": "prepare the case again, optionally with an --instruction",
+                 "send-request": "ask to send a reply; you approve it on the Work items page",
+                 "mailbox-draft": "save the reply as an unsent draft in the mailbox",
+                 "resolve": "mark a case resolved", "reopen": "reopen a resolved case",
+                 "cancel": "cancel a case", "bind": "bind an unknown sender's case to one --customer",
+                 "plan-share": "share an escalation plan from --file",
+                 "plan-review": "approve the latest escalation plan, or ask for changes"}
     for verb in ("claim", "release", "edit-reply", "rerun", "send-request", "mailbox-draft", "resolve", "reopen",
                  "cancel", "bind", "plan-share", "plan-review"):
-        p = sub.add_parser(verb)
+        p = sub.add_parser(verb, help=case_help[verb])
         p.add_argument("case")
         p.add_argument("--expected-revision", type=int, default=None)
         p.add_argument("--reply", type=int)
@@ -534,9 +546,14 @@ def main(argv=None) -> int:
         p.add_argument("--no-attachments", action="store_true")
         p.set_defaults(handler=cmd_act, verb=verb)
 
+    area_help = {"delivery": "verify or decline a delivery-date proposal", "exception": "decide a refund exception",
+                 "tickets": "list desk tickets, or update one"}
     for area, verbs in (("delivery", ["verify", "decline"]), ("exception", ["decide"]), ("tickets", ["list", "update"])):
-        p = sub.add_parser(area)
-        p.add_argument("verb", choices=verbs)
+        p = sub.add_parser(area, help=area_help[area])
+        if area == "tickets":   # `desk tickets` on its own lists them
+            p.add_argument("verb", choices=verbs, nargs="?", default="list")
+        else:
+            p.add_argument("verb", choices=verbs)
         p.add_argument("id", nargs="?")
         p.add_argument("--note")
         p.add_argument("--approve", action="store_true")
@@ -544,19 +561,19 @@ def main(argv=None) -> int:
         p.add_argument("--assignee")
         p.set_defaults(handler=cmd_owner, area=area)
 
-    pol = sub.add_parser("policy")
+    pol = sub.add_parser("policy", help="validate or show the desk policy")
     pol.add_argument("verb", choices=["validate", "show"])
     pol.add_argument("--file")
-    sub.add_parser("metrics")
+    sub.add_parser("metrics", help="the desk's measures in this deployment")
     sub.add_parser("outbox", help="the sample outbox and sample mailbox drafts")
     sub.add_parser("ledger", help="helpdesk writes, including dry-run and shadow previews")
     st = sub.add_parser("stop-writes", help="the helpdesk stop switch, read at the moment of each write")
-    st.add_argument("state", choices=["on", "off"])
+    st.add_argument("state", choices=["on", "off"], nargs="?", help="leave out to see the current state")
     pv = sub.add_parser("preview", help="a reply to a pasted message, without a case or a send")
     pv.add_argument("--customer", required=True)
     pv.add_argument("--text-file", required=True)
     pv.add_argument("--wait", type=int, default=300)
-    tr = sub.add_parser("transcript")
+    tr = sub.add_parser("transcript", help="import a call transcript as a case for one --customer")
     tr.add_argument("verb", choices=["import"])
     tr.add_argument("--file", required=True)
     tr.add_argument("--customer", required=True)

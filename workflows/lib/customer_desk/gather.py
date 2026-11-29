@@ -223,7 +223,13 @@ def order_status(c: Context, n: int, req: dict) -> Outcome:
             rid, rec = (drafts or cancelled)[0]
             out.outcome = "not_confirmed" if drafts else "cancelled"
             out.rule_refs = ["R3", "R19"]
-            out.slots["reference"] = c.sheet.message("reference", rid, field="order reference")
+            # Both facts come from the ERPNext record, not from what the customer
+            # typed: the order as they know it (po_no, else its name) and the
+            # status that decided this outcome, so the reviewer can check the claim.
+            f, party = rec["fields"], rec["fields"].get("customer")
+            out.slots["reference"] = (c.sheet.erp("customer_ref", rec, "po_no", party=party) if f.get("po_no")
+                                      else c.sheet.erp("order", rec, "name", rec["id"], party=party))
+            out.slots["order_status"] = c.sheet.erp("order_status", rec, "status", party=party)
             out.queue = "operators"
             return out
         out.outcome = "not_found" if missing else "no_open_orders"
@@ -333,13 +339,17 @@ def account_statement(c: Context, n: int, req: dict) -> Outcome:
         return out
 
     def table(rows):
-        lines = ["| Invoice | Date | Due | Total | Outstanding |", "|---|---|---|---|---|"]
+        # One "- " line per invoice, not a Markdown table: the same text reads
+        # well in a plain-text email, on WhatsApp, in the chat's report card and
+        # as a list in a helpdesk draft, so what a person approves is what the
+        # customer sees. The CSV attachment carries the columns.
+        lines = []
         for r in rows:
             f = r["fields"]
-            lines.append(f"| {r['id']} | {display('posting_date', f['posting_date'])} | "
-                         f"{display('posting_date', f['due_date'])} | "
-                         f"{display('grand_total', f['grand_total'], currency=f['currency'])} | "
-                         f"{display('outstanding', f['outstanding_amount'], currency=f['currency'])} |")
+            lines.append(f"- {r['id']}, dated {display('posting_date', f['posting_date'])}, "
+                         f"due {display('posting_date', f['due_date'])}: "
+                         f"{display('grand_total', f['grand_total'], currency=f['currency'])}, outstanding "
+                         f"{display('outstanding', f['outstanding_amount'], currency=f['currency'])}")
         return "\n".join(lines)
 
     # The query and each invoice's outstanding amount travel with the facts, so
